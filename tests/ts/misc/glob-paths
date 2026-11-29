@@ -24,7 +24,7 @@ ts_check_test_command "$TS_HELPER_PATHS"
 
 TESTDIR="$TS_OUTDIR/${TS_TESTNAME}-root"
 rm -rf "$TESTDIR"
-mkdir -p "$TESTDIR/fsck/pkg/bin" "$TESTDIR/cwd" \
+mkdir -p "$TESTDIR/fsck/a/bin" "$TESTDIR/fsck/pkg/bin" "$TESTDIR/cwd" \
 	"$TESTDIR/sw/util-linux/etc" "$TESTDIR/sw/pkgB/etc/issue.d" "$TESTDIR/etc"
 
 # fsck -N only prints the helper it would run; helpers need not work.
@@ -50,6 +50,7 @@ case "$("$TS_HELPER_PATHS" _PATH_DEFPATH)" in
 esac >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+# fsck/a/bin, which the wildcard matches first, has no helper.
 ts_init_subtest "fsck-wildcard"
 fsck_picks "$TESTDIR/fsck/*/bin" "$TESTDIR/fsck/pkg/bin/fsck.fluffytest" \
 	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
