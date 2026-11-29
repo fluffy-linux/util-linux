@@ -16,21 +16,12 @@
 /* used by kernel in /proc (e.g. /proc/swaps) for deleted files */
 #define PATH_DELETED_SUFFIX	" (deleted)"
 
-/* DEFPATHs from <paths.h> don't include /usr/local */
-#undef _PATH_DEFPATH
-
-#ifdef USE_USRDIR_PATHS_ONLY
+#ifndef _PATH_DEFPATH
 # define _PATH_DEFPATH	        "/usr/local/bin:/usr/bin"
-#else
-# define _PATH_DEFPATH	        "/usr/local/bin:/bin:/usr/bin"
 #endif
 
-#undef _PATH_DEFPATH_ROOT
-
-#ifdef USE_USRDIR_PATHS_ONLY
-# define _PATH_DEFPATH_ROOT	"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
-#else
-# define _PATH_DEFPATH_ROOT	"/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin"
+#ifndef _PATH_DEFPATH_ROOT
+# define _PATH_DEFPATH_ROOT	_PATH_DEFPATH
 #endif
 
 #define	_PATH_HUSHLOGIN		".hushlogin"
