@@ -31,6 +31,7 @@
 #include <sys/socket.h>
 #include <langinfo.h>
 #include <grp.h>
+#include <glob.h>
 #include <pwd.h>
 #include <netdb.h>
 #include <sys/utsname.h>
@@ -1538,6 +1539,18 @@ static char *read_os_release(struct options *op, const char *varname)
 	/* read the file only once */
 	if (!op->osrelease) {
 		fd = open(_PATH_OS_RELEASE_ETC, O_RDONLY);
+#ifdef VENDOR_OS_RELEASE_PATH
+		if (fd == -1) {
+			glob_t g = { 0 };
+			if (glob(VENDOR_OS_RELEASE_PATH, GLOB_PATHS | GLOB_NOESCAPE, NULL, &g) == 0) {
+				for (size_t j = 0; j < g.gl_pathc && fd == -1; j++) {
+					if (strcmp(g.gl_pathv[j], ".") != 0)
+						fd = open(g.gl_pathv[j], O_RDONLY);
+				}
+			}
+			globfree(&g);
+		}
+#endif
 		if (fd == -1) {
 			fd = open(_PATH_OS_RELEASE_USR, O_RDONLY);
 			if (fd == -1) {
