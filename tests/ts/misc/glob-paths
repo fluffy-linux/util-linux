@@ -84,6 +84,12 @@ configs --usr "$TESTDIR/sw/*/etc" --name issue --suffix conf \
 	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+# /usr/lib means VENDOR_USRDIRS, then /usr/lib; no package has this file.
+ts_init_subtest "configs-vendor-usrdirs"
+configs --usr /usr/lib --name fluffytest-none \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
 ts_init_subtest "configs-empty-element"
 configs --usr ":$TESTDIR/sw/*/etc" --name issue \
 	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
