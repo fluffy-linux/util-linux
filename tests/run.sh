@@ -251,7 +251,7 @@ mkdir -p $top_builddir/tests/
 >| $top_builddir/tests/failures
 printf "%s\n" ${comps[*]} |
 	sort |
-	xargs -I '{}' -P $paraller_jobs -n 1 bash -c "'{}' \"$OPTS\" ||
+	xargs -I '{}' -P $paraller_jobs -n 1 bash -c "bash '{}' $OPTS ||
 		echo '{}' >> $top_builddir/tests/failures"
 if [ $? != 0 ]; then
 	echo "xargs error" >&2
