@@ -1,0 +1,2 @@
+@TESTDIR@/etc//issue
+@TESTDIR@/sw/pkgB/etc//issue.d/10-pkgb.conf

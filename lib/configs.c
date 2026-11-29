@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <string.h>
+#include <glob.h>
 #include <stdlib.h>
 #include <stdio.h>
 #if defined(HAVE_SCANDIRAT) && defined(HAVE_OPENAT)
@@ -216,6 +217,62 @@ static int config_merge_list(struct list_head *main_list,
 	return 0;
 }
 
+static const char *cfg_next_path_colon(const char *p)
+{
+	while (*p != '\0' && *p != ':') {
+		if (*p == '[') {
+			const char *q = p + 1;
+			if (*q == '!' || *q == '^')
+				q++;
+			if (*q == ']')
+				q++;
+			while (*q != '\0' && *q != ']' && *q != '/') {
+				if (*q == '[' &&
+				    (q[1] == ':' || q[1] == '.' || q[1] == '=')) {
+					char ctype = q[1];
+					const char *inner = q + 2;
+					while (*inner != '\0' && *inner != '/' &&
+					       (ctype == '.' || *inner != ']') &&
+					       !(*inner == ctype && inner[1] == ']'))
+						inner++;
+					if (*inner == ctype && inner[1] == ']') {
+						q = inner + 2;
+						continue;
+					}
+				}
+				q++;
+			}
+			if (*q == ']') {
+				p = q + 1;
+				continue;
+			}
+		}
+		p++;
+	}
+	return p;
+}
+
+static void cfg_strip_empty_colons(char *s)
+{
+	char *d = s;
+	const char *p = s;
+
+	for (;;) {
+		const char *end = cfg_next_path_colon(p);
+		if (end > p) {
+			if (d != s)
+				*d++ = ':';
+			if (d != p)
+				memmove(d, p, (size_t)(end - p));
+			d += (size_t)(end - p);
+		}
+		if (*end == '\0')
+			break;
+		p = end + 1;
+	}
+	*d = '\0';
+}
+
 int ul_configs_file_list(struct list_head *file_list,
 			 const char *project,
 			 const char *etcdir,
@@ -224,7 +281,7 @@ int ul_configs_file_list(struct list_head *file_list,
 			 const char *confname,
 			 const char *suffix)
 {
-	char *main_file = NULL;
+	char *main_file = NULL, *clean_usrdir = NULL;
 	struct list_head etc_list;
 	struct list_head run_list;
 	struct list_head usr_list;
@@ -242,17 +299,39 @@ int ul_configs_file_list(struct list_head *file_list,
 		rundir = "";
 	if (!usrdir)
 		usrdir = "";
+#ifdef VENDOR_USRDIRS
+	else if (strcmp(usrdir, "/usr/lib") == 0)
+		usrdir = VENDOR_USRDIRS ":/usr/lib";
+#endif
 
 	if (!project)
 		project = "";
 
+	clean_usrdir = strdup(usrdir);
+	if (!clean_usrdir)
+		return -ENOMEM;
+	cfg_strip_empty_colons(clean_usrdir);
+
+	glob_t usr_glob = { 0 };
+	int grc = (*clean_usrdir != '\0')
+		? glob(clean_usrdir, GLOB_PATHS | GLOB_NOESCAPE | GLOB_NOCHECK, NULL, &usr_glob)
+		: GLOB_NOMATCH;
+	free(clean_usrdir);
+	if (grc == GLOB_NOSPACE) {
+		globfree(&usr_glob);
+		return -ENOMEM;
+	}
+	bool have_usr_glob = (grc == 0);
+
 	/* Find "main" config file (but don't add to list yet) */
-	/* Search order: /etc /run /usr */
+	/* Search order: /etc /run vendor-usrdirs /usr */
 	main_file = main_configs(etcdir, project, confname, suffix);
 	if (main_file == NULL)
 		main_file = main_configs(rundir, project, confname, suffix);
-	if (main_file == NULL)
-		main_file = main_configs(usrdir, project, confname, suffix);
+	if (main_file == NULL && have_usr_glob) {
+		for (size_t i = 0; i < usr_glob.gl_pathc && main_file == NULL; i++)
+			main_file = main_configs(usr_glob.gl_pathv[i], project, confname, suffix);
+	}
 
 	INIT_LIST_HEAD(&etc_list);
 	INIT_LIST_HEAD(&run_list);
@@ -267,9 +346,21 @@ int ul_configs_file_list(struct list_head *file_list,
 	if (ret == -ENOMEM)
 		goto finish;
 
-	ret = read_dir(&usr_list, project, usrdir, confname, suffix);
-	if (ret == -ENOMEM)
-		goto finish;
+	if (have_usr_glob) {
+		for (size_t i = 0; i < usr_glob.gl_pathc; i++) {
+			struct list_head one_usr;
+			INIT_LIST_HEAD(&one_usr);
+			ret = read_dir(&one_usr, project, usr_glob.gl_pathv[i], confname, suffix);
+			if (ret == -ENOMEM) {
+				ul_configs_free_list(&one_usr);
+				goto finish;
+			}
+			ret = config_merge_list(&usr_list, &one_usr);
+			ul_configs_free_list(&one_usr);
+			if (ret < 0)
+				goto finish;
+		}
+	}
 #endif
 
 	/* Merge drop-in directories in priority order (high to low) */
@@ -281,13 +372,14 @@ int ul_configs_file_list(struct list_head *file_list,
 	/* Add main config file at the beginning (highest priority) */
 	if (main_file != NULL) {
 		ret = configs_refer_filename(file_list, main_file, 1);
-		if (ret < 0) {
-			free(main_file);
+		if (ret < 0)
 			goto finish;
-		}
+		main_file = NULL;
 	}
 
 finish:
+	free(main_file);
+	globfree(&usr_glob);
 	ul_configs_free_list(&etc_list);
 	ul_configs_free_list(&run_list);
 	ul_configs_free_list(&usr_list);
