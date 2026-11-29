@@ -7,8 +7,9 @@
 # the Free Software Foundation; either version 2 of the License, or
 # (at your option) any later version.
 #
-# Wildcard search paths: the default PATH, _PATH_DEFPATH, is glibc's
-# <paths.h> one, which names /sw/*/bin.
+# Wildcard and colon-separated search paths: the default PATH, and fsck
+# helper lookup through PATH, including empty elements, which must never
+# mean the current directory.
 
 TS_TOPDIR="${0%/*}/../.."
 TS_DESC="glob-paths"
@@ -16,7 +17,29 @@ TS_DESC="glob-paths"
 . "$TS_TOPDIR"/functions.sh
 ts_init "$*"
 
+TS_CMD_FSCK=${TS_CMD_FSCK:-"${ts_commandsdir}fsck"}
+ts_check_test_command "$TS_CMD_FSCK"
 ts_check_test_command "$TS_HELPER_PATHS"
+
+TESTDIR="$TS_OUTDIR/${TS_TESTNAME}-root"
+rm -rf "$TESTDIR"
+mkdir -p "$TESTDIR/fsck/pkg/bin" "$TESTDIR/cwd"
+
+# fsck -N only prints the helper it would run; helpers need not work.
+: > "$TESTDIR/fsck/pkg/bin/fsck.fluffytest"
+: > "$TESTDIR/cwd/fsck.fluffytest"
+chmod 755 "$TESTDIR/fsck/pkg/bin/fsck.fluffytest" "$TESTDIR/cwd/fsck.fluffytest"
+
+# Print "ok" if fsck run from $TESTDIR/cwd with PATH=$1 picks helper $2.
+fsck_picks() {
+	local out
+	out=$(cd "$TESTDIR/cwd" && FSTAB_FILE=/dev/null PATH="$1" \
+		"$TS_CMD_FSCK" -T -N -t fluffytest /dev/null 2>&1)
+	case "$out" in
+	*"[$2"*) echo ok ;;
+	*) echo "PATH=$1: expected [$2, got: $out" ;;
+	esac
+}
 
 ts_init_subtest "defpath-wildcard"
 case "$("$TS_HELPER_PATHS" _PATH_DEFPATH)" in
@@ -25,4 +48,22 @@ case "$("$TS_HELPER_PATHS" _PATH_DEFPATH)" in
 esac >> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
 ts_finalize_subtest
 
+ts_init_subtest "fsck-wildcard"
+fsck_picks "$TESTDIR/fsck/*/bin" "$TESTDIR/fsck/pkg/bin/fsck.fluffytest" \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "fsck-empty-element"
+fsck_picks ":$TESTDIR/fsck/*/bin" "$TESTDIR/fsck/pkg/bin/fsck.fluffytest" \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+fsck_picks ":$TESTDIR/fsck/*/bin:." "$TESTDIR/fsck/pkg/bin/fsck.fluffytest" \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+ts_init_subtest "fsck-explicit-dot"
+fsck_picks ".:$TESTDIR/fsck/*/bin" "./fsck.fluffytest" \
+	>> "$TS_OUTPUT" 2>> "$TS_ERRLOG"
+ts_finalize_subtest
+
+rm -rf "$TESTDIR"
 ts_finalize

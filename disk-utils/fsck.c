@@ -43,6 +43,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <paths.h>
+#include <glob.h>
 #include <unistd.h>
 #include <errno.h>
 #include <signal.h>
@@ -159,7 +160,7 @@ static int kill_sent;
 static char *fstype;
 static struct fsck_instance *instance_list;
 
-#define FSCK_DEFAULT_PATH "/sbin"
+#define FSCK_DEFAULT_PATH _PATH_DEFPATH
 static char *fsck_path;
 
 
@@ -543,25 +544,86 @@ static struct libmnt_fs *lookup(char *path)
 	return fs;
 }
 
+static const char *fsck_next_path_colon(const char *p)
+{
+	while (*p != '\0' && *p != ':') {
+		if (*p == '[') {
+			const char *q = p + 1;
+			if (*q == '!' || *q == '^')
+				q++;
+			if (*q == ']')
+				q++;
+			while (*q != '\0' && *q != ']' && *q != '/') {
+				if (*q == '[' &&
+				    (q[1] == ':' || q[1] == '.' || q[1] == '=')) {
+					char ctype = q[1];
+					const char *inner = q + 2;
+					while (*inner != '\0' && *inner != '/' &&
+					       (ctype == '.' || *inner != ']') &&
+					       !(*inner == ctype && inner[1] == ']'))
+						inner++;
+					if (*inner == ctype && inner[1] == ']') {
+						q = inner + 2;
+						continue;
+					}
+				}
+				q++;
+			}
+			if (*q == ']') {
+				p = q + 1;
+				continue;
+			}
+		}
+		p++;
+	}
+	return p;
+}
+
+static void fsck_strip_empty_colons(char *s)
+{
+	char *d = s;
+	const char *p = s;
+
+	for (;;) {
+		const char *end = fsck_next_path_colon(p);
+		if (end > p) {
+			if (d != s)
+				*d++ = ':';
+			if (d != p)
+				memmove(d, p, (size_t)(end - p));
+			d += (size_t)(end - p);
+		}
+		if (*end == '\0')
+			break;
+		p = end + 1;
+	}
+	*d = '\0';
+}
+
 /* Find fsck program for a given fs type. */
 static int find_fsck(const char *type, char **progpath)
 {
-	char *s;
 	const char *tpl;
 	char *prog = NULL;
 	char *p = xstrdup(fsck_path);
 	int rc;
 
+	fsck_strip_empty_colons(p);
+
 	/* Are we looking for a program or just a type? */
 	tpl = (strncmp(type, "fsck.", 5) ? "%s/fsck.%s" : "%s/%s");
 
-	for(s = strtok(p, ":"); s; s = strtok(NULL, ":")) {
-		xasprintf(&prog, tpl, s, type);
-		if (access(prog, X_OK) == 0)
-			break;
-		free(prog);
-		prog = NULL;
+	glob_t g = { 0 };
+	if (*p != '\0' && glob(p, GLOB_PATHS | GLOB_NOESCAPE | GLOB_NOCHECK, NULL, &g) == 0) {
+		for (size_t i = 0; i < g.gl_pathc; i++) {
+			xasprintf(&prog, tpl, g.gl_pathv[i], type);
+			if (access(prog, X_OK) == 0)
+				break;
+			free(prog);
+			prog = NULL;
+		}
 	}
+	globfree(&g);
 
 	free(p);
 	rc = prog ? 1 : 0;
