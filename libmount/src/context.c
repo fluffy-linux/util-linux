@@ -36,6 +36,7 @@
  *
  */
 
+#include <glob.h>
 #include "mountP.h"
 #include "fileutils.h"
 #include "strutils.h"
@@ -2234,13 +2235,71 @@ none:
  * Returns: 0 on success or negative number in case of error. Note that success
  * does not mean that there is any usable helper, you have to check cxt->helper.
  */
+static const char *mnt_next_path_colon(const char *p)
+{
+	while (*p != '\0' && *p != ':') {
+		if (*p == '[') {
+			const char *q = p + 1;
+			if (*q == '!' || *q == '^')
+				q++;
+			if (*q == ']')
+				q++;
+			while (*q != '\0' && *q != ']' && *q != '/') {
+				if (*q == '[' &&
+				    (q[1] == ':' || q[1] == '.' || q[1] == '=')) {
+					char ctype = q[1];
+					const char *inner = q + 2;
+					while (*inner != '\0' && *inner != '/' &&
+					       (ctype == '.' || *inner != ']') &&
+					       !(*inner == ctype && inner[1] == ']'))
+						inner++;
+					if (*inner == ctype && inner[1] == ']') {
+						q = inner + 2;
+						continue;
+					}
+				}
+				q++;
+			}
+			if (*q == ']') {
+				p = q + 1;
+				continue;
+			}
+		}
+		p++;
+	}
+	return p;
+}
+
+static void mnt_strip_empty_colons(char *s)
+{
+	char *d = s;
+	const char *p = s;
+
+	for (;;) {
+		const char *end = mnt_next_path_colon(p);
+		if (end > p) {
+			if (d != s)
+				*d++ = ':';
+			if (d != p)
+				memmove(d, p, (size_t)(end - p));
+			d += (size_t)(end - p);
+		}
+		if (*end == '\0')
+			break;
+		p = end + 1;
+	}
+	*d = '\0';
+}
+
 int mnt_context_prepare_helper(struct libmnt_context *cxt, const char *name,
 				const char *type)
 {
 	char search_path[] = FS_SEARCH_PATH;		/* from config.h */
-	char *p = NULL, *path;
+	char *path;
 	struct libmnt_ns *ns_old;
 	int rc = 0;
+
+	mnt_strip_empty_colons(search_path);
 
 	assert(cxt);
 	assert(cxt->fs);
@@ -2272,14 +2331,16 @@ int mnt_context_prepare_helper(struct libmnt_context *cxt, const char *name,
 
 	/* Ignore errors when search in $PATH and do not modify @rc
 	 */
-	path = strtok_r(search_path, ":", &p);
-	while (path) {
+	glob_t g = { 0 };
+	if (*search_path != '\0' &&
+	    glob(search_path, GLOB_PATHS | GLOB_NOESCAPE | GLOB_NOCHECK, NULL, &g) == 0) {
+	for (size_t gi = 0; gi < g.gl_pathc; gi++) {
 		char helper[PATH_MAX];
 		int len, found = 0;
 
+		path = g.gl_pathv[gi];
 		len = snprintf(helper, sizeof(helper), "%s/%s.%s",
 						path, name, type);
-		path = strtok_r(NULL, ":", &p);
 
 		if (len < 0 || (size_t) len >= sizeof(helper))
 			continue;
@@ -2302,6 +2363,8 @@ int mnt_context_prepare_helper(struct libmnt_context *cxt, const char *name,
 		rc = strdup_to_struct_member(cxt, helper, helper);
 		break;
 	}
+	}
+	globfree(&g);
 
 	if (!mnt_context_switch_ns(cxt, ns_old))
 		rc = -MNT_ERR_NAMESPACE;
