@@ -22,6 +22,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>
+#include <glob.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -157,9 +158,21 @@ void logindefs_load_file(const char *filename)
 
 static void load_defaults(void)
 {
-	if (logindefs_loader)
+	if (logindefs_loader) {
 		logindefs_loader(logindefs_loader_data);
-	else
+		return;
+	}
+#ifdef VENDOR_LOGINDEFS
+	glob_t g = { 0 };
+	if (glob(VENDOR_LOGINDEFS, GLOB_PATHS | GLOB_NOESCAPE, NULL, &g) == 0) {
+		for (size_t i = 0; i < g.gl_pathc; i++) {
+			if (strcmp(g.gl_pathv[i], ".") != 0)
+				logindefs_load_file(g.gl_pathv[i]);
+		}
+	}
+	globfree(&g);
+#endif
+	if (access(_PATH_LOGINDEFS, R_OK) == 0)
 		logindefs_load_file(_PATH_LOGINDEFS);
 }
 
