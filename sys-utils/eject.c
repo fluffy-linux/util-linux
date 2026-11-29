@@ -670,11 +670,11 @@ static void umount_one(const struct eject_control *ctl, const char *name)
 		if (drop_permissions() != 0)
 			err(EXIT_FAILURE, _("drop permissions failed"));
 		if (ctl->p_option)
-			execl("/bin/umount", "/bin/umount", name, "-n", (char *)NULL);
+			execlp("umount", "umount", name, "-n", (char *)NULL);
 		else
-			execl("/bin/umount", "/bin/umount", name, (char *)NULL);
+			execlp("umount", "umount", name, (char *)NULL);
 
-		errexec("/bin/umount");
+		errexec("umount");
 
 	case -1:
 		warn( _("unable to fork"));

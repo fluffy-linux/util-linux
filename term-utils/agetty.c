@@ -576,7 +576,9 @@ int main(int argc, char **argv)
 #endif
 
 	/* Let the login program take care of password validation. */
-	execv(options.login, login_argv);
+	if (!getenv("PATH"))
+		setenv("PATH", _PATH_DEFPATH, 1);
+	execvp(options.login, login_argv);
 
 	free(options.osrelease);
 	free(options.autolog);
