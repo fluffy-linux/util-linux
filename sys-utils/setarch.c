@@ -34,6 +34,7 @@
 #include <sys/utsname.h>
 #include "nls.h"
 #include "c.h"
+#include "pathnames.h"
 #include "closestream.h"
 #include "sysfs.h"
 #include "strutils.h"
@@ -505,7 +506,7 @@ int main(int argc, char *argv[])
 		/* Don't use ifdef sparc here, we get "Unrecognized architecture"
 		 * error message later if necessary */
 		if (strcmp(arch, "sparc32bash") == 0) {
-			shell = "/bin/bash";
+			shell = _PATH_BSHELL;
 			shell_arg = "";
 			goto set_arch;
 		}
@@ -652,7 +653,7 @@ set_arch:
 		verify_arch_domain(doms, target, arch);
 
 	if (!argc) {
-		shell = "/bin/sh";
+		shell = _PATH_BSHELL;
 		shell_arg = "-sh";
 	}
 	if (verbose) {

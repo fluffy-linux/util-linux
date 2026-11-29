@@ -56,6 +56,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <unistd.h>
+#include <paths.h>
 #include <signal.h>
 #include <setjmp.h>
 
@@ -1372,7 +1373,7 @@ static void pgfile(FILE *f, const char *name)
 					{
 						const char *sh = getenv("SHELL");
 						if (!sh)
-							sh = "/bin/sh";
+							sh = _PATH_BSHELL;
 						if (!nobuf)
 							fclose(fbuf);
 						fclose(find);
