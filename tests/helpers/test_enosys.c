@@ -39,10 +39,10 @@ int main(int argc, char **argv)
 		errx(EXIT_SUCCESS, "fallocate r=%d errno=%s", r, strerror(errno));
 	} else if (strcmp(argv[1], "exec") == 0) {
 		char *const cmd[] = {
-			"/bin/false",
+			"false",
 			NULL
 		};
-		execve(cmd[0], cmd, NULL);
+		execvp(cmd[0], cmd);
 		err(EXIT_FAILURE, "exec failed");
 	} else if (strcmp(argv[1], "ioctl") == 0) {
 		r = ioctl(0, FIOCLEX);
