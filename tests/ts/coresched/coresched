@@ -63,7 +63,7 @@ $TS_CMD_CORESCHED new -- "$TS_CMD_CORESCHED" get 2>> "$TS_ERRLOG" \
 ts_finalize_subtest
 
 ts_init_subtest "copy-from-parent-to-nested-child"
-$TS_CMD_CORESCHED new -- /bin/bash -c \
+$TS_CMD_CORESCHED new -- bash -c \
   "$TS_CMD_CORESCHED copy -s $$ -- $TS_CMD_CORESCHED get" \
 2>> "$TS_ERRLOG" \
   | sed -e 's/^.*\(0x.*$\)/\1/g' \
@@ -72,7 +72,7 @@ $TS_CMD_CORESCHED new -- /bin/bash -c \
 ts_finalize_subtest
 
 ts_init_subtest "copy-from-child-to-parent"
-$TS_CMD_CORESCHED new -- /bin/bash -c \
+$TS_CMD_CORESCHED new -- bash -c \
   "$TS_CMD_CORESCHED copy -s \$\$ -d $$"
 $TS_CMD_CORESCHED get 2>> "$TS_ERRLOG" \
   | sed -e 's/^.*\(0x.*$\)/\1/g' \
