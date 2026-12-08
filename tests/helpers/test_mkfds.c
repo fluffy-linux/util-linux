@@ -3705,7 +3705,7 @@ static const struct factory factories[] = {
 				.name = "file",
 				.type = PTYPE_STRING,
 				.desc = "the file that the inotify monitors",
-				.defv.string = "/etc/fstab",
+				.defv.string = "/proc/cmdline",
 			},
 			PARAM_END
 		},
